@@ -1,0 +1,21 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {emailValid,phoneValid,isoDate,numberedLabel,hasRole,STATUSES} from '../bot/pure.js';
+import {safeMaxUrl} from '../storage/s3.js';
+test('email and phone validation',()=>{
+ assert.equal(emailValid('user@example.ru'),true);assert.equal(emailValid('nonsense'),false);
+ assert.equal(phoneValid('+7 (999) 123-45-67'),true);assert.equal(phoneValid('hello'),false);
+});
+test('date and number format',()=>{
+ assert.equal(isoDate('2026-09-22 14:30') instanceof Date,true);
+ assert.equal(isoDate('2026-90-99'),null);assert.equal(numberedLabel(2026,12),'2026-0012');
+});
+test('roles and lifecycle',()=>{
+ assert.equal(hasRole({is_active:true,role:'moderator'},'moderator','admin'),true);
+ assert.equal(hasRole({is_active:false,role:'admin'},'admin'),false);
+ for(const s of ['new','rejected','in_work','info_requested','answer_preparing','approved','answered','closed','redirected']) assert.ok(STATUSES[s]);
+});
+test('prevent SSRF in user attachments',()=>{
+ assert.equal(safeMaxUrl('http://localhost/private'),null);
+ assert.equal(safeMaxUrl('https://evil.com?next=oneme.ru'),null);
+ assert.ok(safeMaxUrl('https://i.oneme.ru/abc'));
+});

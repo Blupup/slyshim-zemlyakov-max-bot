@@ -1,0 +1,11 @@
+{
+  "name":"slyshim-zemlyakov-max",
+  "version":"2.0.0",
+  "private":true,
+  "description":"Сервис обращений граждан Костромской области в MAX",
+  "type":"module",
+  "main":"index.js",
+  "scripts": {"start":"node index.js","seed":"node db/seed.js","test":"node --test tests/*.test.js","check":"node --check bot/bot.js && node --check bot/service.js && node --check storage/s3.js"},
+  "engines":{"node":">=20"},
+  "dependencies":{"@maxhub/max-bot-api":"^0.2.1","dotenv":"^16.6.1","pg":"^8.16.3"}
+}

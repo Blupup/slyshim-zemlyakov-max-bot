@@ -1,0 +1,37 @@
+# Текстовые сценарии в браузере без токена MAX и без файлового хранилища.
+# docker compose -f compose.local.yml up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PG_DB:-citizens}
+      POSTGRES_USER: ${PG_USER:-citizens}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-local_db_password_2026}
+    volumes:
+      - local_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-citizens} -d ${PG_DB:-citizens}"]
+      interval: 5s
+      retries: 12
+  simulator:
+    build: .
+    command: ["node","local/server.js"]
+    environment:
+      LOCAL_SIMULATOR: "1"
+      BOT_TOKEN: ""
+      ADMIN_MAX_IDS: "90001"
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DB: ${PG_DB:-citizens}
+      PG_USER: ${PG_USER:-citizens}
+      PG_PASSWORD: ${PG_PASSWORD:-local_db_password_2026}
+      PG_SSL: "0"
+    ports:
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - ./exports:/app/exports
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  local_pgdata:
