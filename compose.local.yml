@@ -1,4 +1,4 @@
-# Текстовые сценарии в браузере без токена MAX и без файлового хранилища.
+# Демонстрационный чат без токена MAX. Порт опубликован только на loopback.
 # docker compose -f compose.local.yml up -d --build
 services:
   postgres:
@@ -19,7 +19,10 @@ services:
     environment:
       LOCAL_SIMULATOR: "1"
       BOT_TOKEN: ""
-      ADMIN_MAX_IDS: "90001"
+      LOCAL_HOST: "0.0.0.0"
+      LOCAL_PORT: "3080"
+      DEMO_SEED: ${DEMO_SEED:-1}
+      DEMO_FILES_DIR: /app/demo-files
       PG_HOST: postgres
       PG_PORT: "5432"
       PG_DB: ${PG_DB:-citizens}
@@ -27,11 +30,17 @@ services:
       PG_PASSWORD: ${PG_PASSWORD:-local_db_password_2026}
       PG_SSL: "0"
     ports:
-      - "127.0.0.1:3080:3080"
+      - "127.0.0.1:${LOCAL_PORT:-3080}:3080"
     volumes:
-      - ./exports:/app/exports
+      - local_files:/app/demo-files
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3080/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
     depends_on:
       postgres:
         condition: service_healthy
 volumes:
   local_pgdata:
+  local_files:

@@ -14,22 +14,45 @@ export const INITIAL_CATEGORIES = [
  ['Социальная инфраструктура и городские сервисы', ['Школы, детсады, поликлиники и учреждения','МФЦ, госуслуги и порталы','Культура и спорт']],
 ];
 
-export async function runSeed() {
- const sql = await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)),'schema.sql'),'utf8');
- await db.query(sql);
- await db.query("INSERT INTO settings(key,value) VALUES ('response_days','30'),('reaction_hours','24'),('rating_days','7') ON CONFLICT DO NOTHING");
- const count = await db.one('SELECT COUNT(*)::int AS total FROM categories');
- if (count.total === 0) {
-  for (const [i,[name,subs]] of INITIAL_CATEGORIES.entries()) {
-   const c = await db.one('INSERT INTO categories(name,sort_order) VALUES($1,$2) RETURNING id',[name,i]);
-   for (const [j,sub] of subs.entries()) await db.query('INSERT INTO categories(name,parent_id,sort_order) VALUES($1,$2,$3)',[sub,c.id,j]);
+export async function runSeed({bootstrapAdmins=true}={}) {
+ const dir=path.dirname(fileURLToPath(import.meta.url));
+ const initialPlaceRules=[
+  [],['street',null,'street','transit'],['park',null,'lighting'],['utility_building','utility_building','waste']
+ ];
+ const sql=await fs.readFile(path.join(dir,'schema.sql'),'utf8');
+ const migrationDir=path.join(dir,'migrations');
+ const migrations=(await fs.readdir(migrationDir)).filter(name=>/^\d+-.+\.sql$/.test(name)).sort();
+ const client=await db.connect();
+ try {
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(4242892)');
+  await client.query(sql);
+  await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT now())');
+  for(const name of migrations){
+   const registered=await client.query('SELECT 1 FROM schema_migrations WHERE name=$1',[name]);
+   if(registered.rowCount)continue;
+   await client.query(await fs.readFile(path.join(migrationDir,name),'utf8'));
+   await client.query('INSERT INTO schema_migrations(name) VALUES($1)',[name]);
   }
- }
- // Bootstrap administrators only by explicit IDs supplied at deployment.
- for (const maxId of (process.env.ADMIN_MAX_IDS || '').split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x))) {
-  await db.query(`INSERT INTO users(max_id,role,role_assigned_at) VALUES($1,'admin',now())
-   ON CONFLICT(max_id) DO UPDATE SET role='admin',role_assigned_at=now()`,[maxId]);
- }
+  await client.query("INSERT INTO settings(key,value) VALUES ('response_days','30'),('reaction_hours','24'),('rating_days','7') ON CONFLICT DO NOTHING");
+  const {rows:[result]}=await client.query('SELECT COUNT(*)::int AS total FROM categories');
+  if(result.total===0){
+   for(const [i,[name,subs]] of INITIAL_CATEGORIES.entries()){
+    const {rows:[category]}=await client.query('INSERT INTO categories(name,sort_order) VALUES($1,$2) RETURNING id',[name,i]);
+    for(const [j,sub] of subs.entries())await client.query('INSERT INTO categories(name,parent_id,sort_order,location_rule) VALUES($1,$2,$3,$4)',
+     [sub,category.id,j,initialPlaceRules[i]?.[j]??null]);
+   }
+  }
+  // Bootstrap administrators only by explicit IDs supplied at deployment.
+  for(const maxId of (bootstrapAdmins?process.env.ADMIN_MAX_IDS||'':'').split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x))){
+   await client.query(`INSERT INTO users(max_id,role,role_assigned_at) VALUES($1,'admin',now())
+    ON CONFLICT(max_id) DO UPDATE SET role='admin',role_assigned_at=now()`,[maxId]);
+  }
+  await client.query('COMMIT');
+ } catch(error) {
+  await client.query('ROLLBACK');
+  throw error;
+ } finally {client.release();}
  console.log('✓ PostgreSQL: схема, категории и настройки готовы');
 }
 

@@ -14,6 +14,7 @@ test('локальный транспорт отображает кнопки и
  assert.equal(first.length,1);
  assert.equal(first[0].text,'Привет!');
  assert.deepEqual(first[0].buttons,[{text:'Начать',payload:'start:yes'}]);
+ assert.deepEqual(first[0].buttonRows,[first[0].buttons]);
  await bot.dispatch(user,'','start:yes');
  assert.equal(bot.getMessages(user.id,first[0].id)[0].text,'Нажата: start:yes');
 });

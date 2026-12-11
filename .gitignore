@@ -5,3 +5,4 @@ backups/
 *.zip
 .DS_Store
 exports/
+demo-files/

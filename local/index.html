@@ -1,23 +1,488 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Слышим земляков — локальная проверка</title><style>
-:root{font-family:Inter,system-ui,Arial,sans-serif;color:#1b2b3e;background:#eef2f6}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:22px}.app{background:#fff;border:1px solid #dfe6ef;border-radius:20px;box-shadow:0 10px 38px #1a33541c;width:min(900px,100%);height:min(820px,calc(100vh - 44px));min-height:540px;display:flex;flex-direction:column;overflow:hidden}.head{background:#123e65;color:white;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}.head h1{font-size:20px;margin:0 0 4px}.head small{opacity:.8}select{padding:9px;border-radius:9px;font:inherit;background:white;color:#173451;border:0;max-width:100%}.banner{background:#fff9e8;padding:9px 22px;font-size:13px;color:#795107;border-bottom:1px solid #eee7c8}.chat{padding:18px 22px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:14px;background:#f6f9fc}.item{max-width:82%;align-self:flex-start;background:white;border:1px solid #e5eaf0;border-radius:4px 16px 16px 16px;padding:12px 14px;box-shadow:0 2px 6px #00000006}.item.mine{align-self:flex-end;background:#dcecfb;border-color:#c4dff5;border-radius:16px 4px 16px 16px}.body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-size:14px}.time{font-size:11px;color:#6d7b89;margin-top:6px}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.actions button{background:#eef6ff;border:1px solid #bdd5ef;color:#164a7d;padding:9px 11px;border-radius:10px;font-weight:600;cursor:pointer}.actions button:hover{background:#d6ebff}.compose{display:flex;gap:10px;padding:16px;border-top:1px solid #e8edf3}.compose input{flex:1;min-width:0;border:1px solid #c9d5e0;border-radius:12px;padding:13px;font-size:15px}.compose button,.btn{border:0;border-radius:12px;background:#196eaf;color:white;padding:11px 18px;cursor:pointer;font-weight:600}.buttons{display:flex;gap:8px;padding:0 16px 12px}.buttons .btn{background:#e9f1f8;color:#0c527f}.status{padding:6px 22px;color:#6c7989;font-size:12px}@media(max-width:600px){body{padding:0}.app{height:100vh;min-height:0;border-radius:0}.item{max-width:96%}.head{padding:16px}.chat{padding:12px}.compose{padding:10px}}
-</style></head><body><main class="app"><header class="head"><div><h1>🏛️ Слышим земляков</h1><small>Тестирование настоящих сценариев бота без MAX</small></div><select id="person" aria-label="Выберите роль"></select></header><div class="banner">🧪 Локальный режим. Данные учебные; фото/видео и реальная доставка в MAX здесь не проверяются.</div><div class="status" id="status">Подключение…</div><section class="chat" id="chat" aria-live="polite"></section><div class="buttons"><button class="btn" id="start">/start</button><button class="btn" id="menu">/menu</button><button class="btn" id="statusBtn">/status</button></div><form class="compose" id="form"><input id="input" placeholder="Введите сообщение…" maxlength="4000" autocomplete="off" required><button type="submit">Отправить</button></form></main><script>
-const person=document.querySelector('#person'),chat=document.querySelector('#chat'),status=document.querySelector('#status'),input=document.querySelector('#input');
-let cursors={},last={},busy=false;
-const node=(name,cls,text)=>{const el=document.createElement(name);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el};
-function bubble(text,mine=false,buttons=[]){const outer=node('article',mine?'item mine':'item');outer.append(node('div','body',text));outer.append(node('div','time',new Date().toLocaleTimeString('ru-RU')));
- if(buttons.length){const actions=node('div','actions');for(const b of buttons){const el=node('button','',b.text);el.onclick=()=>send({action:'button',payload:b.payload});actions.append(el)}outer.append(actions)}chat.append(outer);chat.scrollTop=chat.scrollHeight;}
-async function api(url,options){const res=await fetch(url,options);const data=await res.json();if(!res.ok)throw Error(data.error||'Ошибка запроса');return data;}
-async function refresh(){const id=person.value;if(!id)return;
- try{const data=await api(`/api/messages?id=${encodeURIComponent(id)}&after=${cursors[id]||0}`);if(id!==person.value)return;
- for(const m of data.messages){bubble(m.text,false,m.buttons);cursors[id]=Math.max(cursors[id]||0,m.id)}status.textContent='Локальный сервер подключён';}
- catch(e){status.textContent='Нет соединения с сервером: '+e.message}}
-async function send(data){if(busy)return;busy=true;try{if(data.action==='text')bubble(data.text,true);else bubble('↪ '+data.payload,true);
- await api('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:person.value,...data})});await refresh();}
- catch(e){bubble('⚠️ '+e.message)}finally{busy=false;input.focus()}}
-document.querySelector('#form').onsubmit=e=>{e.preventDefault();const text=input.value.trim();if(text){input.value='';send({action:'text',text})}};
-for(const [id,command] of [['start','/start'],['menu','/menu'],['statusBtn','/status']])document.getElementById(id).onclick=()=>send({action:'text',text:command});
-person.onchange=async()=>{chat.textContent='';status.textContent='Роль: '+person.selectedOptions[0].textContent;cursors[person.value]=0;await refresh();if(chat.childElementCount===0)await send({action:'text',text:'/start'})};
-(async()=>{try{const {people}=await api('/api/people');for(const p of people){const op=node('option','',`${p.name} — ${p.role}`);op.value=p.id;person.append(op)}person.value='10001';person.dispatchEvent(new Event('change'));setInterval(refresh,1500)}catch(e){status.textContent='Не удаётся подключиться: '+e.message}})();
-</script></body></html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Слышим земляков · Демонстрация</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme:light;
+  font:15px/1.5 "Segoe UI",system-ui,sans-serif;
+  color:#162c29;
+  background:#e9ede8;
+  --green:#245b4e;
+  --dark:#1e3c35;
+  --muted:#556a60;
+  --line:#dbe5dc;
+  --paper:#f8faf6;
+  --white:#fff;
+}
+* { box-sizing:border-box; }
+body { margin:0; }
+button,input { font:inherit; }
+button { cursor:pointer; }
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible { outline:2px solid #2b7663; outline-offset:3px; }
+button:disabled { opacity:.55; cursor:wait; }
+.app {
+  display:grid;
+  grid-template-columns:270px minmax(0,1fr);
+  max-width:1420px;
+  height:calc(100dvh - 44px);
+  min-height:440px;
+  margin:22px auto;
+  width:calc(100% - 44px);
+  border:1px solid #d5e0d6;
+  border-radius:20px;
+  overflow:hidden;
+  background:var(--white);
+  box-shadow:0 12px 50px #18372b12;
+}
+.accounts { background:var(--paper); border-right:1px solid var(--line); overflow:auto; }
+.accounts summary {
+  padding:25px 22px 18px;
+  font-size:16px;
+  letter-spacing:-.02em;
+  font-weight:700;
+  cursor:pointer;
+}
+.accounts summary::marker { color:#517a69; }
+.people-heading { grid-column:1 / -1; margin:9px 5px 2px; font-size:12px; font-weight:700; color:inherit; }
+.people { display:grid; gap:4px; padding:0 12px 16px; }
+.person {
+  display:grid;
+  grid-template-columns:36px 1fr;
+  align-items:center;
+  gap:10px;
+  padding:9px 10px;
+  color:var(--dark);
+  text-align:left;
+  border:1px solid transparent;
+  border-radius:12px;
+  background:transparent;
+}
+.person:hover { background:#eaf1e9; }
+.person[aria-pressed=true] { border-color:#cddfd2; background:#e2eee4; }
+.initials {
+  display:grid;
+  place-items:center;
+  height:36px;
+  border-radius:50%;
+  background:#dcece3;
+  color:#214c3f;
+  font-size:12px;
+  font-weight:700;
+}
+.role-moderator .initials { background:#e5e8f4; color:#3e4a77; }
+.role-executor .initials { background:#f4ead8; color:#735522; }
+.role-admin .initials { background:#efe2ea; color:#633f55; }
+.person strong,.person small { display:block; }
+.person strong { font-size:14px; font-weight:650; }
+.person small,.head p { color:var(--muted); font-size:12px; }
+.room { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0; }
+.head {
+  display:flex;
+  align-items:center;
+  gap:13px;
+  padding:15px 26px;
+  border-bottom:1px solid var(--line);
+}
+.avatar {
+  position:relative;
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  border-radius:14px;
+  background:var(--green);
+  color:white;
+  font-weight:750;
+  font-size:17px;
+}
+.avatar::after {
+  position:absolute;
+  bottom:7px;
+  right:8px;
+  width:6px;
+  height:6px;
+  border-right:2px solid #cfe9d7;
+  border-bottom:2px solid #cfe9d7;
+  content:"";
+}
+.head h1 { margin:0; font-size:19px; line-height:1.2; letter-spacing:-.025em; }
+.head p { margin:4px 0 0; }
+.menu {
+  margin-left:auto;
+  padding:8px 13px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  color:var(--green);
+  font-size:13px;
+  font-weight:650;
+  background:#f9fbf8;
+}
+.thread {
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:17px clamp(15px,4vw,52px) 25px;
+  background-color:#edf2eb;
+  background-image:radial-gradient(circle,#65827420 .7px,transparent 1px);
+  background-size:18px 18px;
+}
+.messages { max-width:900px; margin:auto; display:flex; flex-direction:column; gap:11px; }
+.older,.date { align-self:center; font-size:12px; color:#3c584d; font-weight:650; border-radius:16px; background:#e0e9df; padding:4px 12px; border:0; }
+.thread>.older { display:block; margin:0 auto 13px; }
+[hidden] { display:none !important; }
+.bubble {
+  align-self:flex-start;
+  min-width:105px;
+  max-width:min(100%,630px);
+  border-radius:5px 16px 16px;
+  border:1px solid #e1e9df;
+  background:var(--white);
+  box-shadow:0 2px 6px #3049350b;
+  overflow:hidden;
+}
+.bubble.mine {
+  align-self:flex-end;
+  border-color:#cfe0d4;
+  background:#dcefe1;
+  border-radius:16px 5px 16px 16px;
+}
+.body { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px 13px 0; }
+.bubble time { display:block; padding:1px 12px 6px; text-align:right; font-size:11px; color:var(--muted); }
+.controls { display:grid; gap:5px; padding:0 8px 8px; }
+.control-row { display:flex; gap:5px; }
+.control-row button { flex:1 1 0; min-width:0; }
+.controls button {
+  border:0;
+  border-radius:9px;
+  padding:9px 11px;
+  color:var(--green);
+  background:#eff5ef;
+  font-size:13px;
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.controls button:hover,.menu:hover { background:#deece1; }
+.media { display:grid; gap:5px; padding:8px 8px 2px; }
+.media img,.media video { display:block; max-width:100%; max-height:310px; border-radius:10px; }
+.file {
+  display:block;
+  padding:10px;
+  color:#235643;
+  background:#e9f3eb;
+  text-decoration:none;
+  border-radius:8px;
+  overflow-wrap:anywhere;
+}
+.footer { padding:9px clamp(14px,4vw,38px) 11px; border-top:1px solid var(--line); background:var(--white); }
+.compose { display:flex; gap:8px; max-width:940px; margin:auto; }
+.compose button { border:0; border-radius:10px; min-height:44px; padding:0 12px; font-weight:650; }
+.attach { color:var(--green); background:#edf4ed; }
+.send { color:white; background:var(--green); }
+.send:hover { background:#1c4b40; }
+.compose input { flex:1; min-width:0; padding:9px 12px; background:#f7faf6; border:1px solid var(--line); border-radius:10px; color:#172f28; }
+.error { margin:0 auto 6px; max-width:940px; color:#943222; font-size:13px; }
+@media (max-width:760px) {
+  .app { display:flex; flex-direction:column; width:100%; height:100dvh; min-height:0; margin:0; border:0; border-radius:0; }
+  .accounts { flex:none; border-right:0; border-bottom:1px solid var(--line); max-height:45dvh; }
+  .accounts summary { padding:9px 14px; font-size:14px; }
+  .people { grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; padding:0 8px 8px; }
+  .person { grid-template-columns:27px 1fr; gap:6px; padding:5px; }
+  .initials { height:27px; font-size:10px; }
+  .person strong { font-size:12px; }
+  .room { flex:1; }
+  .head { padding:9px 12px; gap:9px; }
+  .head h1 { font-size:16px; }
+  .head p { margin-top:1px; }
+  .avatar { width:36px; height:36px; border-radius:11px; font-size:14px; }
+  .menu { padding:6px 9px; }
+  .thread { padding:12px 9px; }
+  .bubble { max-width:94%; }
+  .footer { padding:7px 8px; }
+  .compose { gap:5px; }
+  .compose button { padding:0 7px; font-size:13px; }
+  .compose input { padding:7px; font-size:16px; }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <aside class="accounts" aria-label="Демонстрационные пользователи">
+    <details id="accounts" open>
+      <summary>Демонстрационный режим</summary>
+      <div class="people" id="people"></div>
+    </details>
+  </aside>
+  <section class="room" aria-labelledby="title">
+    <header class="head">
+      <div class="avatar" aria-hidden="true">СЗ</div>
+      <div>
+        <h1 id="title">Слышим земляков</h1>
+        <p id="identity">Бот обращений Костромской области</p>
+      </div>
+      <button class="menu" id="menu" type="button" disabled>Меню бота</button>
+    </header>
+    <section class="thread" id="thread" aria-label="Переписка">
+      <button class="older" id="older" type="button" hidden>Показать предыдущие сообщения</button>
+      <div class="messages" id="messages" role="log" aria-live="polite"></div>
+    </section>
+    <div class="footer">
+      <p class="error" id="error" role="status" hidden></p>
+      <form class="compose" id="composer">
+        <button class="attach" id="attach" aria-label="Прикрепить фотографии или видео" type="button" disabled>Прикрепить</button>
+        <input id="files" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4" multiple hidden>
+        <input id="input" type="text" aria-label="Сообщение" placeholder="Напишите сообщение" maxlength="4000" autocomplete="off">
+        <button class="send" id="send" type="submit" disabled>Отправить</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const roles={citizen:'Гражданин',moderator:'Модератор',executor:'Исполнитель',admin:'Администратор'};
+const smallScreen=matchMedia('(max-width:760px)');
+const thread=$('thread'), messages=$('messages'), rolePicker=$('accounts'), input=$('input');
+const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
+const date=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'});
+let current=null, history=[], loading=false, busy=false, more=false, revision=0, editCursor=0;
+rolePicker.open=!smallScreen.matches;
+smallScreen.addEventListener('change',event=>{rolePicker.open=!event.matches;});
+
+function make(tag,classname,value){
+  const element=document.createElement(tag);
+  if(classname)element.className=classname;
+  if(value!==undefined)element.textContent=value;
+  return element;
+}
+function setError(text=''){
+  $('error').textContent=text;
+  $('error').hidden=!text;
+}
+function toggleControls(){
+  for(const id of ['menu','attach','send'])$(id).disabled=busy||!current;
+  for(const button of messages.querySelectorAll('.controls button'))button.disabled=busy;
+}
+async function api(url,options){
+  const response=await fetch(url,options);
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Не удалось выполнить действие.');
+  return data;
+}
+function bubble(message,chatId){
+  const row=make('article',message.mine?'bubble mine':'bubble');
+  row.dataset.messageId=String(message.id);
+  if(message.text){
+    const body=make('div','body');
+    const parts=message.mine?[message.text]:message.text.split(/\*\*([^*\n]+)\*\*/);
+    for(let i=0;i<parts.length;i++)body.append(i%2?make('strong','',parts[i]):document.createTextNode(parts[i]));
+    row.append(body);
+  }
+  if(message.attachments.length){
+    const media=make('div','media');
+    for(const attachment of message.attachments){
+      const {key,title}=attachment.payload;
+      const url='/api/file?'+new URLSearchParams({id:chatId,key});
+      if(attachment.type==='video'){
+        const video=make('video');video.src=url;video.controls=true;video.preload='metadata';media.append(video);
+      }else{
+        const link=make('a',attachment.type==='file'?'file':'');
+        link.href=url;
+        if(attachment.type==='image'){
+          link.target='_blank';link.rel='noopener';
+          const img=make('img');img.src=url;img.alt=title||'Фотография';img.loading='lazy';link.append(img);
+        }else{link.textContent=title||'Скачать файл';link.download='';}
+        media.append(link);
+      }
+    }
+    row.append(media);
+  }
+  const stamp=make('time','',time.format(new Date(message.time)));
+  stamp.dateTime=message.time;
+  row.append(stamp);
+  const buttonRows=message.buttonRows||message.buttons.map(button=>[button]);
+  if(buttonRows.length){
+    const group=make('div','controls');
+    for(const items of buttonRows){
+      const controls=make('div','control-row');
+      for(const item of items){
+        const button=make('button','',item.text);
+        button.type='button';
+        button.disabled=busy;
+        button.onclick=()=>send({action:'button',payload:item.payload,messageId:message.id},chatId);
+        controls.append(button);
+      }
+      group.append(controls);
+    }
+    row.append(group);
+  }
+  return row;
+}
+function render(scroll='bottom'){
+  const height=thread.scrollHeight, top=thread.scrollTop;
+  const fragment=document.createDocumentFragment();
+  let lastDay='';
+  for(const entry of history){
+    const day=date.format(new Date(entry.time));
+    if(day!==lastDay){fragment.append(make('div','date',day));lastDay=day;}
+    fragment.append(bubble(entry,current.id));
+  }
+  messages.replaceChildren(fragment);
+  $('older').hidden=!more;
+  thread.scrollTop=scroll==='preserve'?top+thread.scrollHeight-height:thread.scrollHeight;
+}
+function appendNew(entries){
+  const fresh=entries.filter(entry=>!history.length||entry.id>history.at(-1).id);
+  if(!fresh.length)return;
+  let lastDay=history.length?date.format(new Date(history.at(-1).time)):'';
+  const fragment=document.createDocumentFragment();
+  for(const entry of fresh){
+    const day=date.format(new Date(entry.time));
+    if(day!==lastDay){fragment.append(make('div','date',day));lastDay=day;}
+    fragment.append(bubble(entry,current.id));
+  }
+  history.push(...fresh);
+  messages.append(fragment);
+  thread.scrollTop=thread.scrollHeight;
+}
+function applyEdits(edits){
+  for(const entry of edits){
+    const at=history.findIndex(message=>message.id===entry.id);
+    if(at<0)continue;
+    history[at]=entry;
+    const existing=messages.querySelector(`article[data-message-id="${entry.id}"]`);
+    if(existing)existing.replaceWith(bubble(entry,current.id));
+  }
+}
+async function refresh(){
+  if(!current||loading)return;
+  const active=current.id, turn=revision;
+  try{
+    const {messages:entries,edits,editCursor:next}=await api('/api/messages?'+new URLSearchParams(
+      {id:active,after:history.at(-1)?.id||0,editAfter:editCursor,visibleFrom:history[0]?.id||0}));
+    if(turn!==revision||next<editCursor)return;
+    appendNew(entries);
+    applyEdits(edits);
+    editCursor=next;
+  }catch(error){if(turn===revision)setError(error.message);}
+}
+async function send(data,chatId=current?.id){
+  if(busy||!chatId||chatId!==current?.id)return false;
+  busy=true;
+  toggleControls();
+  setError();
+  try{
+    await api('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:chatId,...data})});
+    await refresh();
+    return true;
+  }catch(error){setError(error.message);return false;}
+  finally{busy=false;toggleControls();}
+}
+async function open(person){
+  current=person;
+  const turn=++revision;
+  loading=true;
+  history=[];
+  editCursor=0;
+  more=false;
+  input.value='';
+  setError();
+  $('identity').textContent=roles[person.role]+' · '+person.name;
+  for(const element of $('people').children)element.setAttribute('aria-pressed',String(element.dataset.id===person.id));
+  render();
+  if(smallScreen.matches)rolePicker.open=false;
+  try{
+    const {messages:entries}=await api('/api/messages?'+new URLSearchParams({id:person.id}));
+    if(turn!==revision)return;
+    loading=false;
+    history=entries;
+    more=entries.length===120;
+    render();
+    if(!history.length)await send({action:'text',text:'/start'});
+  }catch(error){if(turn===revision){loading=false;setError(error.message);}}
+  finally{toggleControls();}
+}
+$('older').onclick=async()=>{
+  if(!current||!history.length)return;
+  const turn=revision;
+  $('older').disabled=true;
+  try{
+    const {messages:earlier}=await api('/api/messages?'+new URLSearchParams({id:current.id,before:history[0].id}));
+    if(turn!==revision)return;
+    history=[...earlier,...history];
+    more=earlier.length===120;
+    render('preserve');
+  }catch(error){setError(error.message);}
+  finally{$('older').disabled=false;}
+};
+$('composer').onsubmit=async event=>{
+  event.preventDefault();
+  const text=input.value.trim(), chatId=current?.id;
+  if(!text){setError('Введите сообщение.');return;}
+  if(await send({action:'text',text},chatId)&&chatId===current?.id&&input.value.trim()===text)input.value='';
+};
+$('menu').onclick=()=>send({action:'text',text:'/menu'});
+$('attach').onclick=()=>$('files').click();
+$('files').onchange=async event=>{
+  const active=current?.id;
+  const files=Array.from(event.target.files);
+  event.target.value='';
+  if(!active||busy||!files.length)return;
+  busy=true;
+  toggleControls();
+  setError();
+  try{
+    if(files.length>5||files.some(file=>file.size>10*1024*1024))throw new Error('Можно отправить до 5 вложений размером до 10 МБ каждое.');
+    for(const file of files)await api('/api/attach?'+new URLSearchParams({id:active,name:file.name}),{method:'POST',body:file});
+  }catch(error){setError(error.message);}
+  finally{busy=false;toggleControls();await refresh();}
+};
+const groupNames={citizen:'Граждане',moderator:'Модерация',executor:'Исполнители',admin:'Администрирование'};
+let peopleSnapshot='';
+async function refreshPeople(){
+ const {people}=await api('/api/people');
+ const snapshot=JSON.stringify(people);
+ if(snapshot===peopleSnapshot)return people;
+ peopleSnapshot=snapshot;
+ const target=$('people');
+ target.replaceChildren();
+ for(const [role,title] of Object.entries(groupNames)){
+  const group=people.filter(person=>person.role===role);
+  if(!group.length)continue;
+  target.append(make('h2','people-heading',title));
+  for(const person of group){
+   const button=make('button','person role-'+person.role);
+   const caption=make('div');
+   const specialty=person.specialty||[];
+   const label=role==='executor'?(specialty.slice(0,2).join(' · ')||'Нет закреплённых категорий')+
+     (specialty.length>2?' +'+(specialty.length-2):''):roles[role];
+   const subtitle=make('small','',label);
+   if(specialty.length)subtitle.title=specialty.join(', ');
+   caption.append(make('strong','',person.name),subtitle);
+   button.append(make('span','initials',person.name.split(' ').map(part=>part[0]).slice(0,2).join('')),caption);
+   button.type='button';
+   button.dataset.id=person.id;
+   button.setAttribute('aria-pressed',String(person.id===current?.id));
+   button.onclick=()=>open(person);
+   target.append(button);
+  }
+ }
+ return people;
+}
+(async()=>{
+  try{
+    const people=await refreshPeople();
+    if(!people.length)throw new Error('В базе нет доступных демонстрационных пользователей.');
+    await open(people[0]);
+    if(smallScreen.matches)rolePicker.open=true;
+    setInterval(refresh,1600);
+    setInterval(()=>refreshPeople().catch(()=>{}),3000);
+  }catch(error){setError(error.message);}
+})();
+</script>
+</body>
+</html>
+
+

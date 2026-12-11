@@ -1,11 +1,27 @@
 {
-  "name":"slyshim-zemlyakov-max",
-  "version":"2.0.0",
-  "private":true,
-  "description":"Сервис обращений граждан Костромской области в MAX",
-  "type":"module",
-  "main":"index.js",
-  "scripts": {"start":"node index.js","seed":"node db/seed.js","test":"node --test tests/*.test.js","check":"node --check bot/bot.js && node --check bot/service.js && node --check storage/s3.js"},
-  "engines":{"node":">=20"},
-  "dependencies":{"@maxhub/max-bot-api":"^0.2.1","dotenv":"^16.6.1","pg":"^8.16.3"}
+  "name": "slyshim-zemlyakov-max",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Сервис обращений граждан Костромской области в MAX",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:local": "node local/server.js",
+    "seed": "node db/seed.js",
+    "seed:demo": "node db/demo.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check bot/bot.js && node --check bot/keyboards.js && node --check bot/audit-view.js && node --check local/transport.js && node --check bot/admin-management.js && node --check bot/report-jobs.js && node --check bot/case-blocks.js && node --check bot/citizen-draft.js && node --check bot/places.js && node --check bot/settlements.js && node --check bot/report-media.js && node --check bot/service.js && node --check bot/queries.js && node --check bot/reports.js && node --check bot/export.js && node --check local/server.js && node --check local/files.js && node --check storage/s3.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@maxhub/max-bot-api": "^0.2.1",
+    "dejavu-fonts-ttf": "2.37.3",
+    "dotenv": "^16.6.1",
+    "pdfkit": "0.21.0",
+    "pg": "^8.16.3",
+    "sharp": "0.34.5"
+  }
 }

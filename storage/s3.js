@@ -29,11 +29,18 @@ export async function storeFile(key,content,mime) {
  if(!r.ok) throw new Error(`S3 PUT: HTTP ${r.status}`);
  return key;
 }
-export async function retrieveFile(key) {
+export async function retrieveFile(key,limit=50*1024*1024) {
  const {url,headers}=signedRequest('GET',key,Buffer.alloc(0),'application/octet-stream');
  const r=await fetch(url,{headers,signal:AbortSignal.timeout(20000)});
  if(!r.ok) throw new Error(`S3 GET: HTTP ${r.status}`);
- return {body:Buffer.from(await r.arrayBuffer()),contentType:r.headers.get('content-type')||'application/octet-stream'};
+ if(Number(r.headers.get('content-length'))>limit){await r.body?.cancel();throw new Error('S3: превышен размер вложения');}
+ const parts=[];let total=0;
+ for await(const part of r.body){
+  total+=part.length;
+  if(total>limit)throw new Error('S3: превышен размер вложения');
+  parts.push(part);
+ }
+ return {body:Buffer.concat(parts,total),contentType:r.headers.get('content-type')||'application/octet-stream'};
 }
 // Only download authenticated MAX CDN attachment URLs; do not fetch arbitrary user-supplied URLs.
 export function safeMaxUrl(value) {
@@ -74,7 +81,7 @@ export async function archiveMaxAttachment(attachment,complaintId) {
  const extension=type==='video'?'mp4':'jpg';
  const key=`complaints/${complaintId}/${crypto.randomUUID()}.${extension}`;
  await storeFile(key,body,mime);
- return {key,kind:type,mime};
+ return {key,kind:type,mime,name:p.filename||p.file_name||p.name};
 }
 export function presignedFileUrl(key,ttlSeconds=900) {
  const c=cfg();if(!storageConfigured())throw new Error('S3 не настроен');
@@ -90,3 +97,5 @@ export function presignedFileUrl(key,ttlSeconds=900) {
  const sign=hmac(keyBytes,`AWS4-HMAC-SHA256\n${date}\n${scope}\n${sha(canonical)}`).toString('hex');
  return `${url.toString()}?${sorted}&X-Amz-Signature=${sign}`;
 }
+
+
